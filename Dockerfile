@@ -5,10 +5,12 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LC_ALL=C.UTF-8 \
     UV_NO_CACHE=1 \
     HF_HUB_DISABLE_XET=1 \
+    HF_HUB_DISABLE_SYMLINKS=1 \
+    HF_HUB_DISABLE_SYMLINKS_WARNING=1 \
     TOKENIZERS_PARALLELISM=false \
     ACESTEP_MODE=api \
     ACESTEP_API_HOST=0.0.0.0 \
-    ACESTEP_INIT_SERVICE=true \
+    ACESTEP_NO_INIT=true \
     ACESTEP_CONFIG_PATH=acestep-v15-turbo \
     ACESTEP_INIT_LLM=true \
     ACESTEP_LM_MODEL_PATH=acestep-5Hz-lm-1.7B \
@@ -28,10 +30,14 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 WORKDIR /app
 RUN git clone --depth 1 https://github.com/ACE-Step/ACE-Step-1.5.git /app \
-    && uv sync --frozen --no-dev --no-cache --python python3.11 \
-    && mkdir -p /app/checkpoints /app/output \
-    && uv run python -c "from huggingface_hub import snapshot_download; snapshot_download('ACE-Step/Ace-Step1.5', local_dir='/app/checkpoints')" \
+    && mkdir -p /app/checkpoints /app/output
+
+RUN uv sync --frozen --no-dev --no-cache --python python3.11 \
     && rm -rf /root/.cache /tmp/*
+
+COPY patch_gcs_safe_download.py /app/patch_gcs_safe_download.py
+RUN python3 /app/patch_gcs_safe_download.py \
+    && uv run python -c "import acestep.api.model_download as md; assert hasattr(md, '_stage_and_copy_to_gcs'); print('GCS-SAFE PATCH VERIFIED')"
 
 EXPOSE 8001
 CMD ["sh", "-c", "exec uv run python -m acestep.api_server --host 0.0.0.0 --port ${PORT:-8001}"]
