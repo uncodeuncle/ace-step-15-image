@@ -1,0 +1,47 @@
+name: Build Public ACE-Step 1.5 Serverless GPU Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag"
+        required: false
+        default: "v1"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android \
+                      /opt/hostedtoolcache /usr/share/swift /usr/local/.ghcup \
+                      /usr/local/share/powershell /usr/local/share/chromium
+          docker system prune -af || true
+          df -h
+
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          provenance: false
+          sbom: false
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/ace-step-15-image:${{ inputs.tag || 'v1' }}
+            ghcr.io/${{ github.repository_owner }}/ace-step-15-image:latest
