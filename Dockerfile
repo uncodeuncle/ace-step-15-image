@@ -50,7 +50,7 @@ RUN python -c "import torch, torchvision, torchaudio; p=chr(43); print('\n'.join
         "matplotlib>=3.7.5" \
         "typer-slim>=0.21.1" \
         "peft>=0.18.0" \
-        "lycoris-lora" \
+        "lycoris-lora==3.2.0.post2" \
         "gradio==6.2.0" \
         "lightning>=2.0.0" \
         "tensorboard>=2.0.0" \
