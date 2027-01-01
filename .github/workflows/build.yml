@@ -6,7 +6,7 @@ on:
       tag:
         description: "Image tag"
         required: false
-        default: "v3"
+        default: "v4"
 
 permissions:
   contents: read
@@ -32,13 +32,28 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push lean Docker v2s2 image (no OCI index, every layer < 4 GB)
+      - name: Build, self-test /health, and push clean Docker v2s2 image (same base family as proven L4 image)
         env:
-          TAG: ${{ inputs.tag || 'v3' }}
+          TAG: ${{ inputs.tag || 'v4' }}
           IMG: ghcr.io/${{ github.repository_owner }}/ace-step-15-image
         run: |
           set -euo pipefail
-          DOCKER_BUILDKIT=1 docker build --platform linux/amd64 -t "${IMG}:${TAG}-raw" .
+          docker build --platform linux/amd64 -t "${IMG}:${TAG}-raw" .
+
+          echo "=== Live /health smoke self-test ==="
+          docker run -d --name ace-test -p 8001:8001 -e ACESTEP_API_KEY=smoke-test "${IMG}:${TAG}-raw"
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8001/health; then
+              echo ""
+              echo "HEALTH_OK"
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8001/health
+          docker logs --tail 25 ace-test
+          docker rm -f ace-test
+
           docker push "${IMG}:${TAG}-raw"
           sudo apt-get update && sudo apt-get install -y skopeo
           skopeo copy --override-os linux --override-arch amd64 --format v2s2 \
@@ -58,5 +73,5 @@ jobs:
           print('FINAL mediaType:', m.get('mediaType'))
           print(f'FINAL total={tot/1e9:.2f} GB, max_layer={mx/1e9:.2f} GB, layers={len(layers)}')
           assert m.get('mediaType') == 'application/vnd.docker.distribution.manifest.v2+json', 'Not Docker v2s2!'
-          assert mx < 8_000_000_000, f'Layer too large: {mx}'
+          assert mx < 4_000_000_000, f'Layer still >= 4 GB: {mx}'
           "
